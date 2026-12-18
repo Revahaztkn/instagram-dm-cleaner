@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="__LANG__">
+<meta charset="utf-8">
+<title>Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.35 system-ui, sans-serif; background: #0c1014; color: #f5f5f5; display: flex; height: 100vh; overflow: hidden; }
+  nav { width: 72px; border-right: 1px solid #25292e; padding: 20px 14px; display: grid; gap: 22px; align-content: start; }
+  a { color: inherit; text-decoration: none; }
+  .ava { border-radius: 50%; background: #475; display: block; }
+  aside { width: 330px; border-right: 1px solid #25292e; display: flex; flex-direction: column; }
+  aside h1 { font-size: 20px; padding: 24px; }
+  .chats { overflow-y: auto; flex: 1; }
+  .chat { display: flex; gap: 12px; align-items: center; padding: 8px 24px; height: 72px; width: 100%; cursor: pointer; }
+  .chat small { color: #a8a8a8; display: block; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  header { height: 75px; border-bottom: 1px solid #25292e; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-weight: 600; }
+  .list { flex: 1; min-height: 0; }
+  .scroll { height: 100%; overflow-y: auto; display: flex; flex-direction: column-reverse; overflow-x: hidden; }
+  .line { display: flex; align-items: center; gap: 8px; padding: 2px 16px; min-height: 40px; }
+  .mine { justify-content: flex-end; flex-direction: row; }
+  .bubble { background: #262626; border-radius: 18px; padding: 8px 12px; max-width: 60%; }
+  .mine .bubble { background: #4a5df9; }
+  .plain { background: none !important; padding: 0; }
+  .stamp { text-align: center; color: #a8a8a8; font-size: 12px; padding: 14px; }
+  .card { text-align: center; padding: 30px; display: grid; justify-items: center; gap: 8px; }
+  button, [role=button] { cursor: pointer; }
+  .opts { width: 24px; height: 24px; }
+  .menu { position: fixed; background: #262626; border-radius: 12px; padding: 6px; z-index: 5; min-width: 150px; }
+  .menu div[role=menuitem] { padding: 9px 12px; cursor: pointer; }
+  .veil { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 9; }
+  .dlg { background: #262626; border-radius: 14px; width: 360px; text-align: center; overflow: hidden; }
+  .dlg h2 { font-size: 18px; padding: 24px 24px 6px; } .dlg p { color: #a8a8a8; padding: 0 24px 20px; }
+  .dlg button { display: block; width: 100%; padding: 14px; background: none; border: 0; border-top: 1px solid #363636; color: #fff; font: inherit; }
+  .dlg button:first-of-type { color: #ed4956; font-weight: 700; }
+  .spin { height: 30px; text-align: center; color: #a8a8a8; }
+</style>
+<nav><a href="__ROOT__/direct/inbox/">✉</a><a href="__ROOT__/ben.demo/"><img class="ava" width="26" height="26" alt=""></a></nav>
+<aside><h1>ben.demo</h1><div class="chats" role="list"></div></aside>
+<main></main>
+<script>
+const ROOT = "__ROOT__", LANG = document.documentElement.lang;
+const T = LANG === "en"
+  ? { reply: "Reply", copy: "Copy", unsend: "Unsend", cancel: "Cancel", title: "Unsend message?", body: "This will remove the message for everyone.", profile: "View profile", opts: (u) => `See more options for message from ${u}`, play: "Play", photo: "Open photo", limited: "Try again later", voice: "Voice message" }
+  : { reply: "Yanıtla", copy: "Kopyala", unsend: "Göndermeyi Geri Al", cancel: "İptal", title: "Mesajın gönderilmesi geri alınsın mı?", body: "Bu işlem mesajı herkesten kaldırır.", profile: "Profili Gör", opts: (u) => `${u} adlı kişinin mesajı için diğer seçenekleri gör`, play: "Oynat", photo: "Fotoğrafı aç", limited: "Daha Sonra Tekrar Dene", voice: "Sesli mesaj" };
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "on" ? Object.entries(v).forEach(([n, f]) => e.addEventListener(n, f)) : e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const pic = (w, h, c) => el("img", { width: w, height: h, style: "border-radius:14px;display:block", src: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'><rect width='100%25' height='100%25' fill='${c}'/></svg>` });
+let cfg, thread, items = [], more = false, loading = false, scroll, inner;
+
+function content(m) {
+  const plain = (...k) => el("div", { class: "bubble plain", role: "none" }, ...k);
+  if (m.type === "photo") return plain(el("div", { role: "button", "aria-label": T.photo }, pic(200, 160, "%23876")));
+  if (m.type === "video") return plain(el("video", { width: 200, height: 160, style: "background:#345;display:block" }));
+  if (m.type === "reel") return plain(el("a", { href: `${ROOT}/reel/R${m.id}/` }, pic(180, 220, "%23558"), "reels.hesabi"));
+  if (m.type === "post") return plain(el("a", { href: `${ROOT}/p/P${m.id}/` }, pic(200, 200, "%23585"), "bir.hesap"));
+  if (m.type === "voice") return el("div", { class: "bubble", role: "none" }, el("div", { role: "button", "aria-label": T.play }, "0:12"));
+  if (m.type === "other") return plain(el("a", { href: `${ROOT}/stories/x/${m.id}/` }, pic(120, 180, "%23757"), "Hikâye"));
+  return el("div", { class: "bubble", role: "none" }, el("div", { dir: "auto" }, m.text));
+}
+function makeRow(m) {
+  const other = cfg.threads.find((t) => t.id === thread);
+  const line = el("div", { class: "line" + (m.mine ? " mine" : ""), role: "group" });
+  if (!m.mine) line.append(el("img", { class: "ava", width: 28, height: 28, alt: "" }));
+  line.append(content(m));
+  const row = el("div", {}, el("div", {}, line));
+  const button = () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "opts");
+    svg.innerHTML = `<title>${T.opts(m.mine ? "ben.demo" : other.username)}</title><circle cx="12" cy="12" r="3" fill="#aaa"/>`;
+    return el("div", { role: "button", "aria-haspopup": "menu", on: { click: (e) => openMenu(m, e) } }, svg);
+  };
+  line.addEventListener("mouseenter", () => { if (!line.querySelector("[aria-haspopup]")) m.mine ? line.prepend(button()) : line.append(button()); });
+  line.addEventListener("mouseleave", () => line.querySelector("[aria-haspopup]")?.remove());
+  row.mid = m.id;
+  return row;
+}
+function closeMenu() { document.querySelector(".menu")?.remove(); }
+function closeDialog() { document.querySelector(".veil")?.remove(); }
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (document.querySelector(".veil")) closeDialog(); else closeMenu(); } });
+function openMenu(m, e) {
+  closeMenu();
+  const item = (t, f = closeMenu) => el("div", { role: "menuitem", on: { click: f } }, el("span", {}, t));
+  const menu = el("div", { role: "menu", class: "menu", style: `left:${Math.min(e.clientX, innerWidth - 220)}px;top:${Math.min(e.clientY, innerHeight - 150)}px` }, item(T.reply), item(T.copy));
+  if (m.mine && !cfg.no_unsend.includes(m.id)) menu.append(item(T.unsend, () => { closeMenu(); ask(m); }));
+  document.body.append(menu);
+}
+function dialog(title, body, ...buttons) {
+  document.body.append(el("div", { class: "veil" }, el("div", { role: "dialog", class: "dlg" }, el("h2", {}, title), el("p", {}, body), ...buttons)));
+}
+function ask(m) {
+  if (cfg.strange_dialog) return dialog("Yeni özellik", "Beklenmeyen pencere", el("button", {}, "Tamam"));
+  dialog(T.title, T.body, el("button", { on: { click: () => { closeDialog(); remove(m); } } }, T.unsend), el("button", { on: { click: closeDialog } }, T.cancel));
+}
+async function remove(m) {
+  const at = items.indexOf(m);
+  items.splice(at, 1); render(); fill(1); // optimistic, like the real page
+  const r = await (await fetch(`${ROOT}/_/unsend/${thread}/${m.id}`, { method: "POST" })).json();
+  if (!r.ok) { items.splice(at, 0, m); render(); if (r.limited) dialog(T.limited, "…", el("button", { on: { click: closeDialog } }, "OK")); }
+}
+const heights = new Map();
+function render() {
+  const have = new Map([...inner.children].filter((c) => c.mid).map((c) => [c.mid, c]));
+  const want = [];
+  if (more) want.push(inner.spinner ||= el("div", { class: "spin", role: "progressbar" }, "…"));
+  else if (cfg.header) want.push(inner.card ||= el("div", { class: "card" }, el("div", {}, cfg.threads.find((t) => t.id === thread).name), el("div", { role: "button" }, T.profile)));
+  for (const m of items) {
+    if (m.stamp) want.push(m.sep ||= el("div", { class: "stamp" }, `${1 + (m.id % 28)}.03.2026 ${10 + (m.id % 12)}:15`));
+    want.push(have.get(m.id) || makeRow(m));
+  }
+  inner.replaceChildren(...want);
+}
+function virtualise() {
+  const v = scroll.getBoundingClientRect();
+  for (const c of [...inner.children]) {
+    if (!c.mid) continue;
+    const b = c.getBoundingClientRect(), far = b.bottom < v.top - 4 * v.height || b.top > v.bottom + 4 * v.height;
+    if (far && !c.ghost) { const g = el("div", { style: `height:${b.height}px` }); g.mid = c.mid; g.ghost = true; c.replaceWith(g); }
+    else if (!far && c.ghost) c.replaceWith(makeRow(items.find((m) => m.id === c.mid)));
+  }
+}
+async function load() {
+  if (loading || (items.length && !more)) return;
+  loading = true;
+  const r = await (await fetch(`${ROOT}/_/messages/${thread}${items.length ? `?before=${items[0].id}` : ""}`)).json();
+  items = [...r.items, ...items]; more = r.more; render();
+  loading = false;
+  fill(r.items.length);
+}
+const fill = (n) => { if (n && more && !cfg.scroll_only && scroll.scrollHeight - scroll.clientHeight + scroll.scrollTop < 60) load(); };
+function openThread(id) {
+  thread = id; items = []; more = false;
+  const t = cfg.threads.find((x) => x.id === id), main = document.querySelector("main");
+  if (!t) { main.replaceChildren(); return; }
+  inner = el("div", {});
+  scroll = el("div", { class: "scroll" }, inner);
+  main.replaceChildren(
+    el("header", {}, el("a", { href: `${ROOT}/${t.username}/` }, el("img", { class: "ava", width: 44, height: 44, alt: "" })), el("div", {}, el("a", { href: `${ROOT}/${t.username}/` }, cfg.wrong_header ? "Başka Biri" : t.name), el("small", {}, ` ${t.username}`))),
+    el("div", { class: "list", [cfg.broken ? "data-x" : "data-pagelet"]: "IGDMessagesList" }, scroll));
+  scroll.addEventListener("scroll", () => { if (cfg.virtual) virtualise(); if (scroll.scrollHeight - scroll.clientHeight + scroll.scrollTop < 60) load(); });
+  load();
+}
+(async () => {
+  cfg = await (await fetch(`${ROOT}/_/config`)).json();
+  if (cfg.captcha) document.body.append(el("iframe", { title: "captcha" }));
+  document.querySelector(".chats").append(...cfg.threads.map((t) => {
+    const kids = [el("img", { class: "ava", width: 56, height: 56, alt: "" }), el("div", {}, el("span", {}, t.name), el("small", {}, "ok"))];
+    return cfg.links ? el("a", { class: "chat", href: `${ROOT}/direct/t/${t.id}/` }, ...kids)
+      : el("div", { class: "chat", role: "button", on: { click: () => { history.pushState({}, "", `${ROOT}/direct/t/${t.id}/`); openThread(t.id); } } }, ...kids);
+  }));
+  const m = /\/direct\/t\/([^/]+)/.exec(location.pathname);
+  if (m) openThread(m[1]);
+})();
+</script>
+</html>

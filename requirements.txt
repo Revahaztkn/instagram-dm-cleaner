@@ -1,0 +1,9 @@
+# The versions the test suite was run with.
+fastapi==0.168.3
+uvicorn==0.58.0
+pydantic==2.14.4
+playwright==1.66.0
+# tests
+pytest==9.2.0
+pytest-asyncio==1.5.0
+httpx==0.29.0

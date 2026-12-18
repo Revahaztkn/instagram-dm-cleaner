@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram DM Cleaner",
+  "version": "1.0.0",
+  "description": "Seçtiğiniz sohbette kendi gönderdiğiniz mesajları bulur ve onayınızla geri alır.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "Instagram DM Cleaner"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "dom.js",
+        "core.js",
+        "text.js",
+        "style.js",
+        "panel.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
